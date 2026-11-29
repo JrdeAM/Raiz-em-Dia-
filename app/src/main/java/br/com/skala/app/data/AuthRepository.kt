@@ -17,7 +17,18 @@ data class Usuario(
     val uid: String = "",
     /** false enquanto a pessoa não clicou no link de confirmação do e-mail (contas por e-mail). */
     val emailConfirmado: Boolean = true,
+    /** Conta criada pela dona com a [SENHA_INICIAL_CLIENTE]: a cliente ainda não trocou a senha. */
+    val precisaTrocarSenha: Boolean = false,
+    /** A conta foi criada pela dona (e não pela própria cliente no cadastro). */
+    val criadaPelaDona: Boolean = false,
 )
+
+/**
+ * Senha com que a dona cria a conta de uma cliente (cadastrada com e-mail na tela Nova cliente).
+ * No primeiro acesso a cliente é obrigada a trocá-la; depois, a confirmação do e-mail aparece no
+ * Início, igual à de quem se cadastra pelo app.
+ */
+const val SENHA_INICIAL_CLIENTE = "Skala@2026"
 
 /** Dados enviados quando o cadastro passa na validação. `celular` contém só dígitos. */
 data class DadosCadastro(
@@ -78,6 +89,18 @@ interface AuthRepository {
     /** Pergunta ao servidor se o e-mail já foi confirmado (depois que a pessoa clicou no link). */
     suspend fun conferirEmailConfirmado(): Boolean
 
+    /**
+     * A dona cria a conta de uma cliente com a [SENHA_INICIAL_CLIENTE], sem sair da conta dela.
+     * Falha com [AuthErro.EmailJaCadastrado] se o e-mail já tiver conta.
+     */
+    suspend fun criarContaParaCliente(nome: String, email: String, celular: String): Result<Unit>
+
+    /**
+     * Primeiro acesso: troca a senha inicial pela que a cliente escolheu e manda o link de
+     * confirmação para o e-mail dela (o aviso para confirmar aparece no Início).
+     */
+    suspend fun trocarSenhaInicial(novaSenha: String): Result<Usuario>
+
     /** Esquece a sessão salva. */
     fun sair()
 }
@@ -128,7 +151,12 @@ object FakeAuthRepository : AuthRepository {
                 val lista = JSONArray(salvas)
                 val lidas = (0 until lista.length()).associate { i ->
                     val o = lista.getJSONObject(i)
-                    val u = Usuario(o.getString("nome"), o.getString("email"), o.getString("celular"), o.optBoolean("ehDona"))
+                    val u = Usuario(
+                        o.getString("nome"), o.getString("email"), o.getString("celular"), o.optBoolean("ehDona"),
+                        emailConfirmado = o.optBoolean("emailConfirmado", true),
+                        precisaTrocarSenha = o.optBoolean("trocarSenha"),
+                        criadaPelaDona = o.optBoolean("criadaPelaDona"),
+                    )
                     chaveDe(u) to Conta(u, o.getString("senhaHash"))
                 }
                 contas.clear()
@@ -145,6 +173,8 @@ object FakeAuthRepository : AuthRepository {
                     JSONObject()
                         .put("nome", c.usuario.nome).put("email", c.usuario.email)
                         .put("celular", c.usuario.celular).put("ehDona", c.usuario.ehDona)
+                        .put("trocarSenha", c.usuario.precisaTrocarSenha).put("criadaPelaDona", c.usuario.criadaPelaDona)
+                        .put("emailConfirmado", c.usuario.emailConfirmado)
                         .put("senhaHash", c.senhaHash),
                 )
             }
@@ -161,10 +191,18 @@ object FakeAuthRepository : AuthRepository {
 
     override fun sair() = lembrarSessao(null)
 
-    // Nos dados de teste não há e-mail de verdade: as contas já contam como confirmadas.
-    override suspend fun reenviarConfirmacaoEmail(): Result<Unit> = Result.success(Unit)
+    // Nos dados de teste não há e-mail de verdade: as contas já contam como confirmadas, menos as
+    // criadas pela dona depois da troca de senha. Nelas, reenviar o e-mail (aviso do Início) simula o clique no link.
+    override suspend fun reenviarConfirmacaoEmail(): Result<Unit> {
+        val chave = logado ?: return Result.success(Unit)
+        val conta = contas[chave] ?: return Result.success(Unit)
+        contas[chave] = conta.copy(usuario = conta.usuario.copy(emailConfirmado = true))
+        salvarContas()
+        return Result.success(Unit)
+    }
 
-    override suspend fun conferirEmailConfirmado(): Boolean = true
+    override suspend fun conferirEmailConfirmado(): Boolean =
+        logado?.let { contas[it]?.usuario?.emailConfirmado } ?: true
 
     override suspend fun entrar(email: String, senha: String): Result<Usuario> {
         delay(ATRASO_MS)
@@ -181,7 +219,8 @@ object FakeAuthRepository : AuthRepository {
         delay(ATRASO_MS)
         val chave = dados.email.lowercase()
         if (chave in contas) return Result.failure(AuthErro.EmailJaCadastrado())
-        val usuario = Usuario(nome = dados.nome, email = chave, celular = dados.celular)
+        // Como no Firebase, a conta nova começa com o e-mail não confirmado (reenviar simula o clique no link)
+        val usuario = Usuario(nome = dados.nome, email = chave, celular = dados.celular, emailConfirmado = false)
         contas[chave] = Conta(usuario, hash(dados.senha))
         salvarContas()
         lembrarSessao(chave)
@@ -224,6 +263,27 @@ object FakeAuthRepository : AuthRepository {
     override suspend fun recuperarSenha(email: String): Result<Unit> {
         delay(ATRASO_MS)
         return Result.success(Unit)
+    }
+
+    override suspend fun criarContaParaCliente(nome: String, email: String, celular: String): Result<Unit> {
+        delay(ATRASO_MS)
+        val chave = email.trim().lowercase()
+        if (chave in contas) return Result.failure(AuthErro.EmailJaCadastrado())
+        val usuario = Usuario(nome = nome, email = chave, celular = celular, precisaTrocarSenha = true, criadaPelaDona = true)
+        contas[chave] = Conta(usuario, hash(SENHA_INICIAL_CLIENTE))
+        salvarContas()
+        return Result.success(Unit)
+    }
+
+    override suspend fun trocarSenhaInicial(novaSenha: String): Result<Usuario> {
+        delay(ATRASO_MS)
+        val chave = logado ?: return Result.failure(AuthErro.CredenciaisInvalidas())
+        val conta = contas[chave] ?: return Result.failure(AuthErro.CredenciaisInvalidas())
+        // Como no Firebase: depois da troca, falta confirmar o e-mail (ver reenviarConfirmacaoEmail)
+        val atualizado = conta.usuario.copy(precisaTrocarSenha = false, emailConfirmado = false)
+        contas[chave] = Conta(atualizado, hash(novaSenha))
+        salvarContas()
+        return Result.success(atualizado)
     }
 
     override suspend fun atualizar(usuario: Usuario): Result<Usuario> {

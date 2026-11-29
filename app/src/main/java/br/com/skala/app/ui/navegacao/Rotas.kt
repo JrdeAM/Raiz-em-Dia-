@@ -7,6 +7,9 @@ object Rotas {
     const val CADASTRO = "cadastro"
     const val LOGIN_CELULAR = "login/celular"
 
+    // Primeiro acesso de conta criada pela dona: trocar a senha inicial
+    const val TROCAR_SENHA = "primeiro-acesso/senha"
+
     // Cliente
     const val INICIO = "inicio"
     const val SERVICOS = "servicos"

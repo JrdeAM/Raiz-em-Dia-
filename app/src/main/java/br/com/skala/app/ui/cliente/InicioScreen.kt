@@ -194,7 +194,7 @@ private fun CartaoConfirmarEmail(email: String, onReenviar: () -> Unit, onJaConf
                 Text("Confirme seu e-mail", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = SkalaColors.Wine)
             }
             Text(
-                "Enviamos um link para $email. Toque nele para confirmar: assim os horários que o salão marcar para você também aparecem aqui.",
+                "Enviamos um link para $email. Toque nele para confirmar e liberar seus agendamentos. Assim os horários que o salão marcar para você também aparecem aqui.",
                 fontSize = 13.sp,
                 color = SkalaColors.Muted,
             )

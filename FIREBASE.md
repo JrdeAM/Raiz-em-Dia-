@@ -96,6 +96,16 @@ da mesma aba.
   **confirmado**. O app manda o link no cadastro e mostra um aviso no Início com "Reenviar e-mail"
   e "Já confirmei".
 - Para traduzir o e-mail de confirmação: **Authentication > Modelos > Verificação de endereço de e-mail**.
+- **Agendar exige e-mail confirmado:** a cliente que entrou por e-mail (cadastro pelo app ou conta criada
+  pela dona) só marca ou remarca horário depois de confirmar o e-mail. O app mostra um aviso com
+  "Reenviar e-mail" e "Já confirmei", e a regra de `agendamentos` recusa no servidor. Quem entrou pelo
+  celular (SMS) e a dona não são afetadas.
+- **Conta criada pela dona:** na tela **Nova cliente**, se a dona informar o e-mail, o app cria a conta
+  da cliente com a senha inicial `SENHA_INICIAL_CLIENTE` (em `data/AuthRepository.kt`) e grava
+  `contasCriadasPelaDona/{uid}` com `trocarSenha: true`. No primeiro acesso a cliente é levada para
+  **Crie sua senha**; depois entra no app e vê no Início o mesmo aviso de confirmação de e-mail de
+  quem se cadastra pelo app (com "Reenviar e-mail" e "Já confirmei"). A conta é criada
+  numa segunda instância do Firebase (`criarContasDeClientes`) para a dona não perder o login dela.
 
 ## 7. App Check (só o app oficial acessa o banco)
 
@@ -106,6 +116,8 @@ O app já envia o token do App Check (`data/AppCheck.kt`: Play Integrity no rele
 2. Rode o app de **debug** uma vez e procure no Logcat a linha
    `Enter this debug secret into the allow list in the Firebase Console`. Copie o token e cadastre em
    **App Check > Apps > (menu ⋮) > Gerenciar tokens de depuração**. Não compartilhe esse token.
+   Quando a dona criar a primeira conta de cliente, o Logcat pode mostrar **um segundo token** (da
+   instância `criarContasDeClientes`): cadastre esse também.
 3. Acompanhe as métricas em **App Check > APIs** por alguns dias. Quando quase todas as chamadas
    estiverem "verificadas", clique em **Aplicar** para o **Cloud Firestore** e o **Authentication**.
 
@@ -132,6 +144,7 @@ A chave do `google-services.json` vai dentro do app (isso é normal), mas deve f
 | `usuarios/{uid}`   | nome, e-mail e celular de cada conta                      | a própria pessoa e a dona |
 | `config/salao`     | dados do salão e `donaUid`                                | todos logados      |
 | `clientes/{celular}` | lista de clientes da dona                               | só a dona          |
+| `contasCriadasPelaDona/{uid}` | contas que a dona criou e se a cliente já trocou a senha inicial | a própria cliente e a dona |
 | `dias/{data}`      | funcionamento do dia (aberto/fechado, faixas, bloqueios)  | todos logados      |
 | `agendamentos/{id}`| os horários marcados                                      | a dona e a cliente dona do horário |
 | `ocupacoes/{data}` | só início e fim dos horários ocupados (sem dados pessoais) | todos logados      |

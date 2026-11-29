@@ -1,6 +1,7 @@
 package br.com.skala.app.avisos
 
 import android.util.Log
+import br.com.skala.app.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,8 +35,11 @@ object WhatsAppSimulado : EnviadorWhatsApp {
     val mensagens: StateFlow<List<MensagemSimulada>> = _mensagens.asStateFlow()
 
     override fun enviar(celular: String, mensagem: String) {
-        Log.i(TAG, "[SIMULADO] para $celular")
-        mensagem.lines().forEach { Log.i(TAG, it.ifEmpty { " " }) }
+        // Celular e mensagem têm dados da cliente: só vão para o Logcat nas versões de desenvolvimento.
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "[SIMULADO] para $celular")
+            mensagem.lines().forEach { Log.i(TAG, it.ifEmpty { " " }) }
+        }
         _mensagens.update { it + MensagemSimulada(celular, mensagem) }
     }
 

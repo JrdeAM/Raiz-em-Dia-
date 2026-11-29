@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,7 +74,7 @@ fun AgendamentosScreen(
                     onClick = { verProximos = valor },
                     shape = RoundedCornerShape(18.dp),
                     color = if (verProximos == valor) Color.White else Color.Transparent,
-                    modifier = Modifier.weight(1f).height(40.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Text(rotulo, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = SkalaColors.Wine)
@@ -156,7 +157,7 @@ fun AgendamentosScreen(
 private fun BotaoContorno(texto: String, modifier: Modifier, cor: Color = SkalaColors.Wine, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.height(42.dp),
+        modifier = modifier.heightIn(min = 42.dp),
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, SkalaColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = cor),

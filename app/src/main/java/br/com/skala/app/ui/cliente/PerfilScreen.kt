@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -133,7 +134,7 @@ fun PerfilScreen(
             Spacer(Modifier.height(24.dp))
             OutlinedButton(
                 onClick = onSair,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = CircleShape,
                 border = BorderStroke(1.dp, SkalaColors.Border),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.Transparent, contentColor = SkalaColors.RoseLink),

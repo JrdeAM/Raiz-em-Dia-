@@ -14,16 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +37,7 @@ import br.com.skala.app.data.Servico
 import br.com.skala.app.data.TipoCabelo
 import br.com.skala.app.ui.components.CabecalhoPasso
 import br.com.skala.app.ui.components.IlustracaoComprimento
-import br.com.skala.app.ui.components.OpcaoPilula
+import br.com.skala.app.ui.components.GradeOpcoes
 import br.com.skala.app.ui.components.PrimaryButton
 import br.com.skala.app.ui.components.RotuloSecao
 import br.com.skala.app.ui.components.TituloDaTela
@@ -105,29 +99,14 @@ fun CabeloScreen(
             }
 
             RotuloSecao("Tipo de cabelo *")
-            LinhaOpcoes(TipoCabelo.entries.map { it.rotulo }, cabelo.tipo?.rotulo) { r ->
-                val t = TipoCabelo.entries.first { it.rotulo == r }
+            GradeOpcoes(TipoCabelo.entries, { it.rotulo }, cabelo.tipo, onEscolher = { t ->
                 onAlterar(cabelo.copy(tipo = if (cabelo.tipo == t) null else t))
-            }
+            })
 
             RotuloSecao("Fez química nos últimos 6 meses? *")
-            LinhaOpcoes(listOf("Sim", "Não"), cabelo.fezQuimica?.let { if (it) "Sim" else "Não" }) { r ->
-                val v = r == "Sim"
+            GradeOpcoes(listOf(true, false), { if (it) "Sim" else "Não" }, cabelo.fezQuimica, onEscolher = { v ->
                 onAlterar(cabelo.copy(fezQuimica = if (cabelo.fezQuimica == v) null else v))
-            }
-
-            // TODO: abrir a câmera/galeria e enviar a foto para o salão
-            OutlinedButton(
-                onClick = {},
-                modifier = Modifier.fillMaxWidth().height(42.dp),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SkalaColors.Dashed),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = SkalaColors.RoseLink),
-            ) {
-                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Enviar foto do cabelo (opcional)", fontSize = 13.sp)
-            }
+            })
 
             // O tempo aparece assim que o comprimento é marcado e se atualiza a cada resposta
             val temTempo = cabelo.comprimento != null
@@ -169,15 +148,6 @@ fun CabeloScreen(
             onClick = onContinuar,
             enabled = cabelo.completo,
         )
-    }
-}
-
-@Composable
-private fun LinhaOpcoes(opcoes: List<String>, selecionada: String?, onEscolher: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        opcoes.forEach { o ->
-            OpcaoPilula(o, selecionada = o == selecionada, onClick = { onEscolher(o) }, modifier = Modifier.weight(1f))
-        }
     }
 }
 

@@ -6,8 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,15 +51,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,18 +161,29 @@ fun BotaoVoltar(onClick: () -> Unit, modifier: Modifier = Modifier, descricao: S
 fun CabecalhoPasso(passo: Int, total: Int, onVoltar: () -> Unit, paraCliente: String? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BotaoVoltar(onClick = onVoltar)
-        Text("PASSO $passo DE $total", fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 2.sp, color = SkalaColors.Muted)
+        Text(
+            "PASSO $passo DE $total",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 2.sp,
+            color = SkalaColors.Muted,
+            maxLines = 1,
+            softWrap = false,
+        )
         if (paraCliente != null) {
-            Spacer(Modifier.weight(1f))
-            Surface(shape = PillShape, color = SkalaColors.Blush) {
-                Text(
-                    "Para: $paraCliente",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = SkalaColors.Wine,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+            // Nomes longos são cortados com "…" em vez de empurrar o resto para fora da tela.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Surface(shape = PillShape, color = SkalaColors.Blush) {
+                    Text(
+                        "Para: $paraCliente",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = SkalaColors.Wine,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
     }
@@ -187,8 +206,55 @@ fun OpcaoPilula(
         border = BorderStroke(1.dp, if (selecionada) SkalaColors.Wine else SkalaColors.Border),
         modifier = modifier.heightIn(min = altura),
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-            Text(texto, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Text(texto, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/**
+ * Opções em pílulas que dividem a largura por igual. Mede o maior texto e, se ele não couber com
+ * todas numa linha só (celular estreito, fonte grande), passa para 2 colunas (ou 1), sem cortar
+ * palavras no meio como "Ondula-do".
+ */
+@Composable
+fun <T> GradeOpcoes(
+    opcoes: List<T>,
+    rotulo: (T) -> String,
+    selecionada: T?,
+    onEscolher: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    espaco: Dp = 6.dp,
+) {
+    if (opcoes.isEmpty()) return
+    val medidor = rememberTextMeasurer()
+    val densidade = LocalDensity.current
+    val estilo = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    val maiorTexto = remember(opcoes, densidade, estilo) {
+        opcoes.maxOf { medidor.measure(rotulo(it), estilo, maxLines = 1).size.width }
+    }
+    // texto + padding lateral da pílula (14dp de cada lado) + borda e folga
+    val larguraMinima = with(densidade) { maiorTexto.toDp() } + 28.dp + 4.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val porLinha = (opcoes.size downTo 1).firstOrNull { n ->
+            (maxWidth - espaco * (n - 1)) / n >= larguraMinima
+        } ?: 1
+        // Se não cabem todas, usa 2 colunas (4 opções viram 2 + 2, e não 3 + 1)
+        val colunas = when {
+            porLinha >= opcoes.size -> opcoes.size
+            porLinha >= 2 -> 2
+            else -> 1
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(espaco)) {
+            opcoes.chunked(colunas).forEach { linha ->
+                Row(horizontalArrangement = Arrangement.spacedBy(espaco)) {
+                    linha.forEach { o ->
+                        OpcaoPilula(rotulo(o), selecionada = o == selecionada, onClick = { onEscolher(o) }, modifier = Modifier.weight(1f))
+                    }
+                    // Última linha incompleta: mantém a mesma largura das pílulas de cima
+                    repeat(colunas - linha.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }
@@ -291,7 +357,8 @@ fun PrimaryButton(
     Button(
         onClick = { if (!carregando) onClick() },
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(52.dp),
+        // Altura mínima (e não fixa): com fonte grande ou tela estreita o texto quebra e o botão cresce.
+        modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = PillShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = cor,
@@ -309,7 +376,13 @@ fun PrimaryButton(
                 modifier = Modifier.size(22.dp).semantics { contentDescription = descricao },
             )
         } else {
-            Text(text = text.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.5.sp)
+            Text(
+                text = text.uppercase(),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 2.5.sp,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -325,7 +398,7 @@ fun SecondaryButton(
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(48.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = PillShape,
         border = BorderStroke(1.dp, SkalaColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = Color.White, contentColor = corTexto),
@@ -334,7 +407,7 @@ fun SecondaryButton(
             Icon(imageVector = icon, contentDescription = null, tint = SkalaColors.Rose, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Text(text = text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }
 
@@ -365,16 +438,22 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     }
 }
 
-/** Rodapé "pergunta + link". */
+/** Rodapé "pergunta + link". Em telas estreitas o link desce para a linha de baixo. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FooterPrompt(prompt: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = prompt, color = SkalaColors.Muted, fontSize = 13.sp)
-        TextButton(onClick = onAction) {
+        Text(
+            text = prompt,
+            color = SkalaColors.Muted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.align(Alignment.CenterVertically),
+        )
+        TextButton(onClick = onAction, modifier = Modifier.align(Alignment.CenterVertically)) {
             Text(text = action, color = SkalaColors.RoseLink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }

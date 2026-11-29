@@ -14,8 +14,12 @@ service cloud.firestore {
       return logado() && get(/databases/$(database)/documents/config/salao).data.donaUid == request.auth.uid;
     }
 
+    // Só vale e-mail CONFIRMADO: sem isso, qualquer pessoa podia criar uma conta com o e-mail de
+    // uma cliente (que ainda não usa o app) e ver/cancelar os horários marcados para ela.
     function emailDoLogin() {
-      return request.auth.token.get('email', '');
+      return request.auth.token.get('email_verified', false) == true
+        ? request.auth.token.get('email', '')
+        : '';
     }
 
     // Celular confirmado por SMS ("+5511912345678" vira "11912345678"). Vazio para quem entrou por e-mail.
@@ -25,6 +29,17 @@ service cloud.firestore {
 
     function meuPerfil() {
       return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function textoCurto(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    // O agendamento é da cliente logada (pela conta, pelo e-mail confirmado ou pelo celular confirmado).
+    function ehDaCliente(d) {
+      return d.get('clienteUid', '') == request.auth.uid
+        || (emailDoLogin() != '' && d.get('clienteEmail', '') == emailDoLogin())
+        || (celularDoLogin() != '' && d.get('clienteCelular', '') == celularDoLogin());
     }
 
     match /config/salao {
@@ -42,18 +57,34 @@ service cloud.firestore {
       );
       allow create, update: if logado() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['nome', 'email', 'celular', 'criadoEm'])
-        && request.resource.data.nome is string
-        && request.resource.data.celular is string;
+        && textoCurto(request.resource.data.nome, 100)
+        && textoCurto(request.resource.data.celular, 15)
+        && textoCurto(request.resource.data.get('email', ''), 254)
+        // Quem entrou pelo celular não pode dizer que tem outro número.
+        && (celularDoLogin() == '' || request.resource.data.celular == celularDoLogin());
     }
 
     // Lista de clientes da dona, uma por celular.
     match /clientes/{celular} {
+      function camposCliente() {
+        return request.resource.data.keys().hasOnly(['nome', 'celular', 'email'])
+          && request.resource.data.celular == celular
+          && textoCurto(request.resource.data.nome, 100)
+          && textoCurto(request.resource.data.get('email', ''), 254)
+          // Não dá para colocar o e-mail de outra pessoa na ficha.
+          && (request.resource.data.get('email', '') in ['', request.auth.token.get('email', '')] || celularDoLogin() == celular);
+      }
+
       allow read, delete: if ehDona();
-      // A cliente do app só cria/atualiza a própria ficha (a do celular do perfil dela).
-      allow create, update: if ehDona() || (
-        logado()
-        && celular == meuPerfil().celular
-        && request.resource.data.celular == celular
+      allow create: if ehDona() || (
+        logado() && camposCliente()
+        && (celularDoLogin() == celular || meuPerfil().celular == celular)
+      );
+      // Ficha que já existe: só quem comprova ser a dona dela (celular por SMS ou o mesmo e-mail
+      // confirmado). Antes bastava escrever o número no perfil para sobrescrever a ficha de outra pessoa.
+      allow update: if ehDona() || (
+        logado() && camposCliente()
+        && (celularDoLogin() == celular || (emailDoLogin() != '' && resource.data.get('email', '') == emailDoLogin()))
       );
     }
 
@@ -64,18 +95,40 @@ service cloud.firestore {
 
     // Só início e fim de cada horário ocupado, sem dados das clientes.
     match /ocupacoes/{data} {
+      function horariosAntes() {
+        return resource == null ? {} : resource.data.get('horarios', {});
+      }
+      function horariosDepois() {
+        return request.resource.data.get('horarios', {});
+      }
+
+      // A cliente só mexe nos horários dos próprios agendamentos (no estado depois da gravação,
+      // que vem na mesma transação/lote) e o horário gravado tem que ser o do agendamento.
+      function ocupacaoMinha(id) {
+        let a = getAfter(/databases/$(database)/documents/agendamentos/$(id));
+        return a != null
+          && ehDaCliente(a.data)
+          && (!(id in horariosDepois())
+              || (a.data.data == data && horariosDepois()[id] == {'inicio': a.data.inicio, 'fim': a.data.fim}));
+      }
+
+      function soMeusHorarios() {
+        let k = horariosDepois().diff(horariosAntes()).affectedKeys().toList();
+        return k.size() <= 2
+          && (k.size() < 1 || ocupacaoMinha(k[0]))
+          && (k.size() < 2 || ocupacaoMinha(k[1]));
+      }
+
       allow read: if logado();
-      allow create, update: if logado() && request.resource.data.keys().hasOnly(['horarios', 'apagarEm']);
+      allow create, update: if ehDona() || (
+        logado()
+        && request.resource.data.keys().hasOnly(['horarios', 'apagarEm'])
+        && soMeusHorarios()
+      );
       allow delete: if ehDona();
     }
 
     match /agendamentos/{id} {
-      function ehDaCliente(d) {
-        return d.clienteUid == request.auth.uid
-          || (emailDoLogin() != '' && d.clienteEmail == emailDoLogin())
-          || (celularDoLogin() != '' && d.clienteCelular == celularDoLogin());
-      }
-
       allow read: if logado() && (ehDona() || ehDaCliente(resource.data));
 
       allow create: if ehDona() || (
@@ -83,6 +136,8 @@ service cloud.firestore {
         && request.resource.data.clienteUid == request.auth.uid
         && request.resource.data.status == 'CONFIRMADO'
         && request.resource.data.reservadoPelaDona == false
+        && textoCurto(request.resource.data.get('observacao', ''), 1000)
+        && textoCurto(request.resource.data.get('clienteNome', ''), 100)
       );
 
       // A cliente só pode cancelar o próprio horário (mudar o status para CANCELADO).
@@ -98,7 +153,10 @@ service cloud.firestore {
 
     // Avisos para a dona: qualquer cliente logada cria, só a dona lê.
     match /avisos/{id} {
-      allow create: if logado();
+      allow create: if logado()
+        && request.resource.data.keys().hasOnly(['tipo', 'agendamento', 'anterior', 'quando', 'lido', 'apagarEm'])
+        && request.resource.data.tipo is string
+        && request.resource.data.lido == false;
       allow read, update, delete: if ehDona();
     }
   }

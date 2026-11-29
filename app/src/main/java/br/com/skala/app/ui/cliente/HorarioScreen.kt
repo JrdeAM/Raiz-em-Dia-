@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -151,7 +152,7 @@ fun HorarioScreen(
                                         shape = RoundedCornerShape(14.dp),
                                         color = if (sel) SkalaColors.Rose else Color.White,
                                         border = BorderStroke(1.dp, if (sel) SkalaColors.Rose else SkalaColors.Border),
-                                        modifier = Modifier.weight(1f).height(44.dp),
+                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(h.texto(), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (sel) Color.White else SkalaColors.Wine)

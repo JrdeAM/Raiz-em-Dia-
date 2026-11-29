@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.skala.app.ui.theme.SkalaColors
@@ -47,7 +48,7 @@ fun BarraInferior(itens: List<ItemBarra>, rotaAtual: String?, onNavegar: (String
                     selected = rotaAtual == item.rota,
                     onClick = { if (rotaAtual != item.rota) onNavegar(item.rota) },
                     icon = { Icon(item.icone, contentDescription = null) },
-                    label = { Text(item.rotulo, fontSize = 11.sp) },
+                    label = { Text(item.rotulo, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = SkalaColors.Rose,
                         selectedTextColor = SkalaColors.Rose,

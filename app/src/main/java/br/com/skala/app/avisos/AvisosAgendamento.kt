@@ -2,6 +2,7 @@ package br.com.skala.app.avisos
 
 import android.content.Context
 import android.util.Log
+import br.com.skala.app.BuildConfig
 import br.com.skala.app.data.Agendamento
 import br.com.skala.app.data.AvisoDona
 import br.com.skala.app.data.TipoAvisoDona
@@ -87,7 +88,7 @@ object AvisosDoApp : AvisosAgendamento {
      * para o Logcat (filtro `AvisoDona`). Com a API, é aqui que entra o push.
      */
     override fun avisarDona(aviso: AvisoDona) {
-        Log.i("AvisoDona", "[SIMULADO] push para a dona: ${textoAvisoDona(aviso)}")
+        if (BuildConfig.DEBUG) Log.i("AvisoDona", "[SIMULADO] push para a dona: ${textoAvisoDona(aviso)}")
     }
 
     override fun cancelado(agendamento: Agendamento, salao: DadosSalao, avisarCliente: Boolean, motivo: String) {

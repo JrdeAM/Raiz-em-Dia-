@@ -1,5 +1,6 @@
 *.iml
 .gradle
+.kotlin
 /local.properties
 /.idea
 .DS_Store
@@ -10,3 +11,18 @@
 .cxx
 /.gradle-tmp
 /docs/
+
+# APKs e bundles gerados (vão para a loja, não para o código)
+/app/release/
+/app/debug/
+*.apk
+*.aab
+
+# Chaves de assinatura: NUNCA no GitHub
+*.jks
+*.keystore
+keystore.properties
+
+# Logs do Firebase CLI
+firebase-debug.log
+firestore-debug.log

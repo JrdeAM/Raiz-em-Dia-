@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,7 +58,7 @@ import br.com.skala.app.data.DiaFuncionamento
 import br.com.skala.app.data.Faixa
 import br.com.skala.app.data.StatusDia
 import br.com.skala.app.ui.components.BotaoVoltar
-import br.com.skala.app.ui.components.OpcaoPilula
+import br.com.skala.app.ui.components.GradeOpcoes
 import br.com.skala.app.ui.components.PrimaryButton
 import br.com.skala.app.ui.components.RotuloSecao
 import br.com.skala.app.ui.components.TituloDaTela
@@ -151,11 +152,13 @@ fun EditarDiaScreen(
                 }
 
                 RotuloSecao("Intervalo entre atendimentos")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Nenhum", 10 to "10 min", 15 to "15 min", 30 to "30 min").forEach { (min, rotulo) ->
-                        OpcaoPilula(rotulo, selecionada = dia.intervaloMin == min, onClick = { dia = dia.copy(intervaloMin = min) }, modifier = Modifier.weight(1f))
-                    }
-                }
+                GradeOpcoes(
+                    opcoes = listOf(0, 10, 15, 30),
+                    rotulo = { if (it == 0) "Nenhum" else "$it min" },
+                    selecionada = dia.intervaloMin,
+                    onEscolher = { dia = dia.copy(intervaloMin = it) },
+                    espaco = 8.dp,
+                )
 
                 RotuloSecao("Horários bloqueados")
                 dia.bloqueios.forEachIndexed { i, b ->
@@ -264,7 +267,7 @@ private fun BotaoHora(hora: LocalTime, onClick: () -> Unit) {
 private fun BotaoTracejado(texto: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(44.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, SkalaColors.Dashed),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = SkalaColors.RoseLink),

@@ -13,6 +13,9 @@ O Skala usa o **Firebase Authentication** (contas) e o **Cloud Firestore** (dado
 - [x] **Conta da dona**: `donaskala@gmail.com`, já definida em `config/salao.donaUid`. O endereço e o
   WhatsApp ainda são os de exemplo: a dona corrige em "Meus dados" no app.
 - [ ] Para gerar o APK de **release**, cadastrar também o SHA-1/SHA-256 da chave de release.
+- [ ] **Publicar as regras novas** de [`firestore.rules`](firestore.rules) (veja a seção 6).
+- [ ] **App Check**: registrar o app e o token de depuração, depois exigir (seção 7).
+- [ ] **Restringir a chave de API** ao app Android (seção 8).
 
 - **Sem** o arquivo `app/google-services.json`, o app continua funcionando só com os dados de teste
   guardados no celular (contas `cliente@skala.com` e `dona@skala.com`, senha `skala123`; no login
@@ -82,6 +85,45 @@ Agendamentos, avisos, horários ocupados e dias de funcionamento têm o campo **
    (`FirebaseSalaoRepository.apagarAntigos`). Funciona mesmo sem a política de TTL.
 
 Para mudar o prazo, altere `DIAS_GUARDADOS` em `data/Salao.kt`.
+
+## 6. Regras de segurança e confirmação de e-mail
+
+As regras em [`firestore.rules`](firestore.rules) só valem depois de publicadas (Firestore > Regras,
+ou `firebase deploy --only firestore:rules`). Antes de publicar, dá para testar no **Rules Playground**
+da mesma aba.
+
+- Horários marcados pela dona usando o **e-mail** da cliente só aparecem para contas com o e-mail
+  **confirmado**. O app manda o link no cadastro e mostra um aviso no Início com "Reenviar e-mail"
+  e "Já confirmei".
+- Para traduzir o e-mail de confirmação: **Authentication > Modelos > Verificação de endereço de e-mail**.
+
+## 7. App Check (só o app oficial acessa o banco)
+
+O app já envia o token do App Check (`data/AppCheck.kt`: Play Integrity no release, token de teste no debug).
+
+1. Em **App Check > Apps**, registre o app Android com o provedor **Play Integrity** (precisa do
+   SHA-256 da chave de release, e o app publicado no Google Play, mesmo que em teste interno).
+2. Rode o app de **debug** uma vez e procure no Logcat a linha
+   `Enter this debug secret into the allow list in the Firebase Console`. Copie o token e cadastre em
+   **App Check > Apps > (menu ⋮) > Gerenciar tokens de depuração**. Não compartilhe esse token.
+3. Acompanhe as métricas em **App Check > APIs** por alguns dias. Quando quase todas as chamadas
+   estiverem "verificadas", clique em **Aplicar** para o **Cloud Firestore** e o **Authentication**.
+
+Com o App Check exigido, scripts e apps modificados não conseguem mais ler nem gravar no banco, nem
+burlar a conferência de horário livre. A proteção total contra duas reservas no mesmo horário, mesmo
+vinda de alguém usando o app oficial de forma maliciosa, exige uma Cloud Function (plano Blaze).
+
+## 8. Restringir a chave de API
+
+A chave do `google-services.json` vai dentro do app (isso é normal), mas deve funcionar só nele:
+
+1. Em <https://console.cloud.google.com/apis/credentials> (mesmo projeto), abra a chave
+   **Android key (auto created by Firebase)**.
+2. Em **Restrições do aplicativo**, escolha **Apps Android** e adicione o pacote `br.com.skala.app`
+   com o SHA-1 da chave de **debug** e o da de **release**.
+3. Em **Restrições de API**, deixe só as APIs que o app usa: Identity Toolkit API, Token Service API,
+   Cloud Firestore API, Firebase App Check API e Firebase Installations API. Depois, teste o login
+   e um agendamento; se algo parar, o Logcat mostra qual API foi bloqueada.
 
 ## Como os dados ficam organizados
 

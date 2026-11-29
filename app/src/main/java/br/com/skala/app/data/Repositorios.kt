@@ -18,6 +18,8 @@ object Repositorios {
     fun iniciar(context: Context) {
         if (::auth.isInitialized) return
         if (FirebaseApp.getApps(context).isNotEmpty()) {
+            // Antes de qualquer acesso ao Auth/Firestore, para todas as chamadas levarem o token
+            instalarAppCheck()
             auth = FirebaseAuthRepository()
             salao = FirebaseSalaoRepository()
             usandoFirebase = true

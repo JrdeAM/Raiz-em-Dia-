@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -388,7 +389,7 @@ private fun CartaoDiaSemana(dia: DiaFuncionamento, doDia: List<Agendamento>, hoj
             } else {
                 doDia.forEach { a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(a.inicio.texto(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SkalaColors.Label, modifier = Modifier.width(48.dp))
+                        Text(a.inicio.texto(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SkalaColors.Label, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 48.dp))
                         Box(Modifier.width(3.dp).height(28.dp).background(SkalaColors.Rose, RoundedCornerShape(2.dp)))
                         Spacer(Modifier.width(10.dp))
                         Column {
@@ -437,7 +438,7 @@ private fun LinhaAgenda(item: ItemAgenda, onClick: (() -> Unit)? = null) {
     }
     val toque = if (onClick != null) Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick) else Modifier
     Row(Modifier.height(IntrinsicSize.Min).then(toque)) {
-        Text(item.hora.texto(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SkalaColors.Label, modifier = Modifier.width(52.dp).padding(top = 12.dp))
+        Text(item.hora.texto(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = SkalaColors.Label, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 52.dp).padding(top = 12.dp, end = 4.dp))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             Column(
                 Modifier

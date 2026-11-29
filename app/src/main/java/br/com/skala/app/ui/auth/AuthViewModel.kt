@@ -106,6 +106,22 @@ class AuthViewModel(
         }
     }
 
+    // ---------- confirmação do e-mail ----------
+
+    /** Manda o link de confirmação de novo. */
+    fun reenviarConfirmacaoEmail(aoTerminar: (sucesso: Boolean) -> Unit) {
+        viewModelScope.launch { aoTerminar(repositorio.reenviarConfirmacaoEmail().isSuccess) }
+    }
+
+    /** Confere no servidor se o e-mail já foi confirmado e atualiza o usuário logado. */
+    fun conferirEmailConfirmado(aoTerminar: (confirmado: Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val confirmado = repositorio.conferirEmailConfirmado()
+            if (confirmado) _estado.update { it.copy(usuario = it.usuario?.copy(emailConfirmado = true)) }
+            aoTerminar(confirmado)
+        }
+    }
+
     fun limparErro() = _estado.update { it.copy(erro = null) }
 
     fun sair() {

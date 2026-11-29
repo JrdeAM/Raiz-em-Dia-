@@ -38,6 +38,9 @@ class FirebaseAuthRepository(
 
     private fun perfilRef(uid: String) = db.collection(Fs.USUARIOS).document(uid)
 
+    /** Conta só de celular não tem e-mail para confirmar. */
+    private fun FirebaseUser.emailConfirmado() = email.isNullOrEmpty() || isEmailVerified
+
     private suspend fun ehDona(uid: String): Boolean = runCatching {
         db.collection(Fs.CONFIG).document(Fs.SALAO).get().await().getString(Fs.DONA_UID) == uid
     }.getOrDefault(false)
@@ -52,6 +55,7 @@ class FirebaseAuthRepository(
             celular = doc.getString("celular").orEmpty(),
             ehDona = ehDona(user.uid),
             uid = user.uid,
+            emailConfirmado = user.emailConfirmado(),
         )
     }
 
@@ -59,7 +63,14 @@ class FirebaseAuthRepository(
         perfilRef(uid).set(
             mapOf("nome" to nome, "email" to email, "celular" to celular, "criadoEm" to FieldValue.serverTimestamp()),
         ).await()
-        return Usuario(nome = nome, email = email, celular = celular, ehDona = ehDona(uid), uid = uid)
+        return Usuario(
+            nome = nome,
+            email = email,
+            celular = celular,
+            ehDona = ehDona(uid),
+            uid = uid,
+            emailConfirmado = auth.currentUser?.emailConfirmado() ?: true,
+        )
     }
 
     override suspend fun entrar(email: String, senha: String): Result<Usuario> = tentar {
@@ -74,7 +85,10 @@ class FirebaseAuthRepository(
         val email = dados.email.trim().lowercase()
         val user = auth.createUserWithEmailAndPassword(email, dados.senha).await().user
             ?: throw IllegalStateException("Conta criada sem usuário")
-        salvarPerfil(user.uid, dados.nome, email, dados.celular)
+        // Confirmação do e-mail: as regras do banco só ligam horários marcados pela dona (pelo e-mail)
+        // a contas com e-mail confirmado, para ninguém se passar por outra cliente.
+        user.sendEmailVerification().addOnFailureListener { Log.w(TAG, "Não foi possível enviar a confirmação de e-mail", it) }
+        salvarPerfil(user.uid, dados.nome.trim().take(100), email, dados.celular)
     }
 
     override suspend fun enviarCodigoSms(celular: String, activity: Activity): Result<PassoCelular> = tentar {
@@ -158,6 +172,20 @@ class FirebaseAuthRepository(
         // Entrou pelo celular e não chegou a informar o nome: começa de novo.
         return perfil.getOrNull() ?: run { auth.signOut(); null }
     }
+
+    override suspend fun reenviarConfirmacaoEmail(): Result<Unit> = tentar {
+        val user = auth.currentUser ?: throw AuthErro.CredenciaisInvalidas()
+        user.sendEmailVerification().await()
+        Unit
+    }
+
+    override suspend fun conferirEmailConfirmado(): Boolean = runCatching {
+        val user = auth.currentUser ?: return false
+        user.reload().await()
+        // Renova o token de acesso: é nele que as regras do banco leem "email_verified".
+        if (user.isEmailVerified) user.getIdToken(true).await()
+        user.emailConfirmado()
+    }.getOrDefault(false)
 
     override fun sair() {
         auth.signOut()

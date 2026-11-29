@@ -24,7 +24,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: encolhe e embaralha o código do APK de release (dificulta engenharia reversa)
+            // e remove recursos não usados. Regras extras em proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -42,6 +45,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // BuildConfig.DEBUG: logs com dados de clientes só saem nas versões de desenvolvimento
+        buildConfig = true
     }
 }
 
@@ -61,6 +66,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    // App Check: o Firebase só atende o app oficial (Play Integrity no release, token de teste no debug)
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
     implementation(libs.kotlinx.coroutines.play.services)
     debugImplementation(libs.androidx.ui.tooling)
     coreLibraryDesugaring(libs.desugar.jdk.libs)

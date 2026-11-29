@@ -8,11 +8,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,6 +74,10 @@ fun InicioScreen(
     onAtalho: (servicoId: String?, categoria: String?) -> Unit,
     onVerHorarios: () -> Unit,
     onPerfil: () -> Unit,
+    /** null quando não há nada a confirmar; senão, o e-mail que falta confirmar. */
+    emailParaConfirmar: String? = null,
+    onReenviarConfirmacao: () -> Unit = {},
+    onJaConfirmei: () -> Unit = {},
 ) {
     val primeiroNome = nome.trim().substringBefore(' ')
     Box(Modifier.fillMaxSize().background(SkalaColors.Ivory)) {
@@ -99,6 +107,11 @@ fun InicioScreen(
             Text("Olá, $primeiroNome", style = TituloTela.copy(fontSize = 32.sp), color = SkalaColors.Wine)
             Text("Vamos cuidar de você?", fontSize = 15.sp, color = SkalaColors.Muted)
 
+            if (emailParaConfirmar != null) {
+                Spacer(Modifier.height(18.dp))
+                CartaoConfirmarEmail(emailParaConfirmar, onReenviarConfirmacao, onJaConfirmei)
+            }
+
             Spacer(Modifier.height(18.dp))
             if (proximo != null) {
                 CartaoProximo(proximo, onVerHorarios)
@@ -116,7 +129,7 @@ fun InicioScreen(
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = onAgendar,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = SkalaColors.Wine, contentColor = Color.White),
             ) {
@@ -159,6 +172,39 @@ fun InicioScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+/** Pede para a cliente confirmar o e-mail (sem isso, os horários que a dona marca por ela não aparecem). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CartaoConfirmarEmail(email: String, onReenviar: () -> Unit, onJaConfirmei: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = SkalaColors.Blush,
+        border = BorderStroke(1.dp, SkalaColors.Rose),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.MarkEmailUnread, contentDescription = null, tint = SkalaColors.Rose, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Confirme seu e-mail", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = SkalaColors.Wine)
+            }
+            Text(
+                "Enviamos um link para $email. Toque nele para confirmar: assim os horários que o salão marcar para você também aparecem aqui.",
+                fontSize = 13.sp,
+                color = SkalaColors.Muted,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onJaConfirmei) {
+                    Text("Já confirmei", color = SkalaColors.Rose, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = onReenviar) {
+                    Text("Reenviar e-mail", color = SkalaColors.RoseLink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
     }

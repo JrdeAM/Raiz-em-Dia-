@@ -334,6 +334,10 @@ fun SkalaApp(
             // ---------- Cliente ----------
             composable(Rotas.INICIO) {
                 val u = usuario ?: return@composable
+                // Ao voltar para o Início, confere sozinho se a cliente já clicou no link do e-mail
+                LaunchedEffect(u.uid, u.emailConfirmado) {
+                    if (!u.emailConfirmado) authViewModel.conferirEmailConfirmado()
+                }
                 val agora = LocalDateTime.now()
                 val proximo = agendamentos
                     .filter { it.eDe(Cliente(u.nome, u.celular, u.email)) && it.status == br.com.skala.app.data.StatusAgendamento.CONFIRMADO }
@@ -352,6 +356,17 @@ fun SkalaApp(
                     },
                     onVerHorarios = { nav.irParaAba(Rotas.AGENDAMENTOS, Rotas.INICIO) },
                     onPerfil = { nav.irParaAba(Rotas.PERFIL, Rotas.INICIO) },
+                    emailParaConfirmar = u.email.takeIf { !u.emailConfirmado && it.isNotEmpty() },
+                    onReenviarConfirmacao = {
+                        authViewModel.reenviarConfirmacaoEmail { ok ->
+                            aviso(if (ok) "Link enviado para ${u.email}" else context.getString(R.string.erro_generico))
+                        }
+                    },
+                    onJaConfirmei = {
+                        authViewModel.conferirEmailConfirmado { ok ->
+                            aviso(if (ok) "E-mail confirmado!" else "Ainda não confirmado. Abra o link que enviamos para ${u.email}.")
+                        }
+                    },
                 )
             }
             composable(Rotas.SERVICOS) {

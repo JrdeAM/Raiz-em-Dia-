@@ -15,6 +15,8 @@ data class Usuario(
     val ehDona: Boolean = false,
     /** Identificador da conta (no Firebase, o uid). */
     val uid: String = "",
+    /** false enquanto a pessoa não clicou no link de confirmação do e-mail (contas por e-mail). */
+    val emailConfirmado: Boolean = true,
 )
 
 /** Dados enviados quando o cadastro passa na validação. `celular` contém só dígitos. */
@@ -69,6 +71,12 @@ interface AuthRepository {
 
     /** Quem estava logado da última vez (para não pedir login ao abrir o app de novo). */
     suspend fun usuarioLogado(): Usuario?
+
+    /** Manda de novo o link de confirmação para o e-mail da conta. */
+    suspend fun reenviarConfirmacaoEmail(): Result<Unit>
+
+    /** Pergunta ao servidor se o e-mail já foi confirmado (depois que a pessoa clicou no link). */
+    suspend fun conferirEmailConfirmado(): Boolean
 
     /** Esquece a sessão salva. */
     fun sair()
@@ -152,6 +160,11 @@ object FakeAuthRepository : AuthRepository {
     override suspend fun usuarioLogado(): Usuario? = logado?.let { contas[it]?.usuario }
 
     override fun sair() = lembrarSessao(null)
+
+    // Nos dados de teste não há e-mail de verdade: as contas já contam como confirmadas.
+    override suspend fun reenviarConfirmacaoEmail(): Result<Unit> = Result.success(Unit)
+
+    override suspend fun conferirEmailConfirmado(): Boolean = true
 
     override suspend fun entrar(email: String, senha: String): Result<Usuario> {
         delay(ATRASO_MS)

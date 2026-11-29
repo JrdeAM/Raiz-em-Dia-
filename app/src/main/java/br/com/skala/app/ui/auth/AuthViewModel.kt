@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.skala.app.R
 import br.com.skala.app.data.AuthErro
 import br.com.skala.app.data.AuthRepository
+import br.com.skala.app.data.Cliente
 import br.com.skala.app.data.DadosCadastro
 import br.com.skala.app.data.PassoCelular
 import br.com.skala.app.data.Repositorios
@@ -105,6 +106,21 @@ class AuthViewModel(
                 .also { aoTerminar(it.isSuccess) }
         }
     }
+
+    // ---------- conta criada pela dona ----------
+
+    /**
+     * A dona cria a conta de uma cliente cadastrada com e-mail (senha inicial padrão). Não mexe no
+     * estado de login da dona.
+     */
+    fun criarContaParaCliente(cliente: Cliente, aoTerminar: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            aoTerminar(repositorio.criarContaParaCliente(cliente.nome, cliente.email, cliente.celular))
+        }
+    }
+
+    /** Primeiro acesso: troca a senha inicial pela que a cliente escolheu. */
+    fun trocarSenhaInicial(novaSenha: String) = executar(contaNova = false) { repositorio.trocarSenhaInicial(novaSenha) }
 
     // ---------- confirmação do e-mail ----------
 

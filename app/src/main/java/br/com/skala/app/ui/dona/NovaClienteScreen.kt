@@ -27,6 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.skala.app.data.Cliente
+import br.com.skala.app.data.SENHA_INICIAL_CLIENTE
 import br.com.skala.app.ui.components.BotaoVoltar
 import br.com.skala.app.ui.components.ErrorBanner
 import br.com.skala.app.ui.components.LabeledTextField
@@ -40,7 +41,8 @@ import br.com.skala.app.ui.theme.SkalaTheme
 
 /**
  * A dona cadastra uma cliente que não tem conta no app (ex.: marcou pelo WhatsApp).
- * Só nome e celular são obrigatórios.
+ * Só nome e celular são obrigatórios. Com e-mail, a cliente também ganha uma conta no app com a
+ * [SENHA_INICIAL_CLIENTE]; no primeiro acesso ela troca a senha e confirma o e-mail.
  */
 @Composable
 fun NovaClienteScreen(
@@ -103,7 +105,13 @@ fun NovaClienteScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
             )
             Text(
-                "Se ela criar conta no app com o mesmo celular ou e-mail, vai ver os horários que você reservou.",
+                if (email.isNotBlank() && emailOk) {
+                    "Vamos criar uma conta no app para ela. Ela entra com este e-mail e a senha inicial " +
+                        "$SENHA_INICIAL_CLIENTE e, no primeiro acesso, troca a senha e confirma o e-mail."
+                } else {
+                    "Com e-mail, ela ganha uma conta no app. Se ela criar conta com o mesmo celular ou e-mail, " +
+                        "vai ver os horários que você reservou."
+                },
                 fontSize = 12.sp,
                 color = SkalaColors.Muted,
             )

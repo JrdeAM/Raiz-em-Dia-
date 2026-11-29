@@ -22,7 +22,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +48,9 @@ import br.com.skala.app.avisos.AvisosDoApp
 import br.com.skala.app.avisos.WhatsAppSimulado
 import br.com.skala.app.ui.components.WhatsAppSimuladoDialog
 import br.com.skala.app.data.Agendamento
+import br.com.skala.app.data.AuthErro
+import br.com.skala.app.data.SENHA_INICIAL_CLIENTE
+import br.com.skala.app.data.Usuario
 import br.com.skala.app.data.FakeAuthRepository
 import br.com.skala.app.data.HorarioIndisponivel
 import br.com.skala.app.data.Repositorios
@@ -76,6 +82,7 @@ import br.com.skala.app.ui.dona.formatarCelular
 import br.com.skala.app.ui.dona.EditarDiaScreen
 import br.com.skala.app.ui.dona.HorariosScreen
 import br.com.skala.app.ui.login.LoginCelularScreen
+import br.com.skala.app.ui.login.TrocarSenhaScreen
 import br.com.skala.app.ui.login.LoginScreen
 import br.com.skala.app.ui.components.isEmailValido
 import br.com.skala.app.ui.navegacao.BarraInferior
@@ -162,6 +169,21 @@ private fun NavHostController.irParaAba(rota: String, inicio: String) {
     }
 }
 
+/** Telas por onde se chega antes de entrar de vez no app (login, cadastro e primeiro acesso). */
+private val rotasDeEntrada = setOf(
+    Rotas.LOGIN, Rotas.CADASTRO, Rotas.LOGIN_CELULAR, Rotas.TROCAR_SENHA,
+)
+
+/**
+ * Para onde o usuário vai depois de entrar. Conta criada pela dona passa antes pela troca da senha
+ * inicial; a confirmação do e-mail fica no aviso do Início, como para quem se cadastra pelo app.
+ */
+private fun destinoDe(usuario: Usuario): String = when {
+    usuario.ehDona -> Rotas.DONA_AGENDA
+    usuario.precisaTrocarSenha -> Rotas.TROCAR_SENHA
+    else -> Rotas.INICIO
+}
+
 /** Mudança de horário esperando a dona confirmar, porque deixa clientes agendadas fora do expediente. */
 private class MudancaPendente(val conflitos: List<Agendamento>, val salvar: () -> Unit)
 
@@ -187,6 +209,7 @@ fun SkalaApp(
     val usuario = auth.usuario
 
     fun aviso(texto: String) = Toast.makeText(context, texto, Toast.LENGTH_SHORT).show()
+    fun avisoLongo(texto: String) = Toast.makeText(context, texto, Toast.LENGTH_LONG).show()
     fun dia(data: LocalDate) = dias[data] ?: DiaFuncionamento(data)
     fun proximasSemanas(base: DiaFuncionamento) = (1L..4L).map { base.copy(data = base.data.plusWeeks(it)) }
 
@@ -201,6 +224,17 @@ fun SkalaApp(
     var mudancaPendente by remember { mutableStateOf<MudancaPendente?>(null) }
     var diaCopiado by remember { mutableStateOf<DiaFuncionamento?>(null) }
     var erroNovaCliente by remember { mutableStateOf<String?>(null) }
+    // Cliente com e-mail ainda não confirmado não agenda (vale para quem se cadastrou pelo app e para
+    // conta criada pela dona). Quem entrou pelo celular não tem e-mail; a dona reserva para qualquer uma.
+    val precisaConfirmarParaAgendar =
+        usuario != null && !usuario.ehDona && usuario.email.isNotEmpty() && !usuario.emailConfirmado
+    var avisoConfirmarParaAgendar by remember { mutableStateOf(false) }
+
+    /** true se a cliente pode seguir para agendar; se não, mostra o aviso para confirmar o e-mail. */
+    fun podeAgendar(): Boolean {
+        if (precisaConfirmarParaAgendar) avisoConfirmarParaAgendar = true
+        return !precisaConfirmarParaAgendar
+    }
     // Quando a dona está reservando para uma cliente, o fluxo de agendamento volta para o painel dela.
     val donaReservando = usuario?.ehDona == true
     val nomeParaCliente = fluxo.paraCliente?.nome.takeIf { donaReservando }
@@ -221,7 +255,8 @@ fun SkalaApp(
         if (conflitos.isEmpty()) salvar() else mudancaPendente = MudancaPendente(conflitos, salvar)
     }
 
-    // Login ou cadastro deram certo: a dona vai para o painel, a cliente para o Início.
+    // Login ou cadastro deram certo: a dona vai para o painel, a cliente para o Início (ou, se a
+    // conta foi criada pela dona, primeiro para a troca de senha e a confirmação do e-mail).
     LaunchedEffect(usuario) {
         // Passa a acompanhar só os dados que este usuário pode ver (ou limpa tudo ao sair)
         repositorio.conectar(usuario)
@@ -229,8 +264,9 @@ fun SkalaApp(
         if (usuario != null && !usuario.ehDona) {
             repositorio.registrarClienteDoApp(Cliente(usuario.nome, usuario.celular, usuario.email))
         }
-        if (usuario != null && (rota == Rotas.LOGIN || rota == Rotas.CADASTRO || rota == Rotas.LOGIN_CELULAR)) {
-            nav.irLimpandoPilha(if (usuario.ehDona) Rotas.DONA_AGENDA else Rotas.INICIO)
+        if (usuario != null && rota in rotasDeEntrada) {
+            val destino = destinoDe(usuario)
+            if (rota != destino) nav.irLimpandoPilha(destino)
         }
     }
 
@@ -244,7 +280,7 @@ fun SkalaApp(
 
     // Tocou num lembrete: com a cliente logada, abre Meus agendamentos (se não, espera o login).
     LaunchedEffect(abrirAgendamentos, usuario) {
-        if (!abrirAgendamentos || usuario == null) return@LaunchedEffect
+        if (!abrirAgendamentos || usuario == null || usuario.precisaTrocarSenha) return@LaunchedEffect
         if (!usuario.ehDona) nav.irParaAba(Rotas.AGENDAMENTOS, Rotas.INICIO)
         onAgendamentosAbertos()
     }
@@ -254,8 +290,12 @@ fun SkalaApp(
         bottomBar = {
             when (rotaAtual) {
                 in itensCliente.map { it.rota }.takeIf { !donaReservando }.orEmpty() -> BarraInferior(itensCliente, rotaAtual) { rota ->
-                    if (rota == Rotas.SERVICOS) agendamentoViewModel.iniciar()
-                    nav.irParaAba(rota, Rotas.INICIO)
+                    if (rota != Rotas.SERVICOS) {
+                        nav.irParaAba(rota, Rotas.INICIO)
+                    } else if (podeAgendar()) {
+                        agendamentoViewModel.iniciar()
+                        nav.irParaAba(rota, Rotas.INICIO)
+                    }
                 }
                 in itensDona.map { it.rota } -> BarraInferior(itensDona, rotaAtual) { rota -> nav.irParaAba(rota, Rotas.DONA_AGENDA) }
             }
@@ -331,6 +371,20 @@ fun SkalaApp(
                 )
             }
 
+            // ---------- Primeiro acesso (conta criada pela dona) ----------
+            composable(Rotas.TROCAR_SENHA) {
+                val u = usuario ?: return@composable
+                TrocarSenhaScreen(
+                    email = u.email,
+                    onTrocar = authViewModel::trocarSenhaInicial,
+                    onSair = {
+                        authViewModel.sair()
+                        nav.irLimpandoPilha(Rotas.LOGIN)
+                    },
+                    carregando = auth.carregando,
+                    erro = erro,
+                )
+            }
             // ---------- Cliente ----------
             composable(Rotas.INICIO) {
                 val u = usuario ?: return@composable
@@ -347,12 +401,16 @@ fun SkalaApp(
                     nome = u.nome,
                     proximo = proximo,
                     onAgendar = {
-                        agendamentoViewModel.iniciar()
-                        nav.irParaAba(Rotas.SERVICOS, Rotas.INICIO)
+                        if (podeAgendar()) {
+                            agendamentoViewModel.iniciar()
+                            nav.irParaAba(Rotas.SERVICOS, Rotas.INICIO)
+                        }
                     },
                     onAtalho = { servicoId, categoria ->
-                        agendamentoViewModel.iniciar(repositorio.servicos.firstOrNull { it.id == servicoId }, categoria)
-                        nav.irParaAba(Rotas.SERVICOS, Rotas.INICIO)
+                        if (podeAgendar()) {
+                            agendamentoViewModel.iniciar(repositorio.servicos.firstOrNull { it.id == servicoId }, categoria)
+                            nav.irParaAba(Rotas.SERVICOS, Rotas.INICIO)
+                        }
                     },
                     onVerHorarios = { nav.irParaAba(Rotas.AGENDAMENTOS, Rotas.INICIO) },
                     onPerfil = { nav.irParaAba(Rotas.PERFIL, Rotas.INICIO) },
@@ -445,7 +503,9 @@ fun SkalaApp(
                     confirmando = fluxo.confirmando,
                     motivo = fluxo.motivo.takeIf { donaReservando && fluxo.remarcandoId != null },
                     onMotivo = agendamentoViewModel::atualizarMotivo,
-                    onConfirmar = {
+                    onConfirmar = aoConfirmar@{
+                        // Última trava: nenhum caminho chega aqui sem o e-mail confirmado
+                        if (!donaReservando && !podeAgendar()) return@aoConfirmar
                         val paraCliente = fluxo.paraCliente
                         val remarcou = fluxo.remarcandoId != null
                         agendamentoViewModel.confirmar(u) { resultado ->
@@ -483,16 +543,20 @@ fun SkalaApp(
                 AgendamentosScreen(
                     agendamentos = agendamentos.filter { it.eDe(Cliente(u.nome, u.celular, u.email)) },
                     onRemarcar = {
-                        agendamentoViewModel.remarcar(it)
-                        nav.navigate(Rotas.HORARIO)
+                        if (podeAgendar()) {
+                            agendamentoViewModel.remarcar(it)
+                            nav.navigate(Rotas.HORARIO)
+                        }
                     },
                     onCancelar = {
                         agendamentoViewModel.cancelar(it, pelaCliente = true)
                         aviso("Horário cancelado")
                     },
                     onAgendarDeNovo = {
-                        agendamentoViewModel.repetir(it)
-                        nav.navigate(if (it.servicos.temServicoDeCabelo) Rotas.CABELO else Rotas.HORARIO)
+                        if (podeAgendar()) {
+                            agendamentoViewModel.repetir(it)
+                            nav.navigate(if (it.servicos.temServicoDeCabelo) Rotas.CABELO else Rotas.HORARIO)
+                        }
                     },
                 )
             }
@@ -551,6 +615,22 @@ fun SkalaApp(
                                 aviso("${it.nome} cadastrada")
                                 nav.popBackStack()
                                 if (reservar) reservarPara(it)
+                                // Com e-mail, cria também a conta dela no app (senha inicial padrão)
+                                if (it.email.isNotEmpty()) {
+                                    authViewModel.criarContaParaCliente(it) { r ->
+                                        r.onSuccess {
+                                            avisoLongo("Conta criada para ${cliente.email}. Senha inicial: $SENHA_INICIAL_CLIENTE")
+                                        }.onFailure { e ->
+                                            avisoLongo(
+                                                if (e is AuthErro.EmailJaCadastrado) {
+                                                    "${cliente.email} já tem conta no app: ela entra com a senha dela."
+                                                } else {
+                                                    "Cliente salva, mas não foi possível criar a conta no app."
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             .onFailure { e ->
                                 erroNovaCliente = if (e is ClienteJaCadastrada) {
@@ -632,6 +712,39 @@ fun SkalaApp(
     // WhatsApp ainda simulado: a mensagem que a cliente receberia aparece na tela, uma por vez
     val whatsSimulados by WhatsAppSimulado.mensagens.collectAsStateWithLifecycle()
     whatsSimulados.firstOrNull()?.let { m -> WhatsAppSimuladoDialog(m, onOk = WhatsAppSimulado::dispensar) }
+
+    // Cliente tentou agendar sem ter confirmado o e-mail
+    if (avisoConfirmarParaAgendar && usuario != null) {
+        AlertDialog(
+            onDismissRequest = { avisoConfirmarParaAgendar = false },
+            title = { Text("Confirme seu e-mail para agendar") },
+            text = {
+                Text(
+                    "Enviamos um link para ${usuario.email}. Toque nele para confirmar e depois em " +
+                        "\"Já confirmei\". Se não encontrar, olhe também a caixa de spam.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    authViewModel.conferirEmailConfirmado { ok ->
+                        if (ok) {
+                            avisoConfirmarParaAgendar = false
+                            aviso("E-mail confirmado! Já pode agendar.")
+                        } else {
+                            aviso("Ainda não confirmado. Abra o link que enviamos para ${usuario.email}.")
+                        }
+                    }
+                }) { Text("Já confirmei") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    authViewModel.reenviarConfirmacaoEmail { ok ->
+                        aviso(if (ok) "Link enviado para ${usuario.email}" else context.getString(R.string.erro_generico))
+                    }
+                }) { Text("Reenviar e-mail") }
+            },
+        )
+    }
 
     mudancaPendente?.let { m ->
         AvisoConflitoDialog(

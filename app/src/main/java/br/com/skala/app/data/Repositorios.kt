@@ -11,13 +11,19 @@ object Repositorios {
     lateinit var salao: SalaoRepository
         private set
 
+    /**
+     * Liga o modo de teste (contas e dados só no celular) mesmo com o google-services.json no
+     * projeto. Útil para testar sem acesso ao Firebase. Deixe false antes de fazer commit.
+     */
+    private const val FORCAR_MODO_TESTE = false
+
     /** true quando o app está ligado ao Firebase; false com os dados de teste no celular. */
     var usandoFirebase = false
         private set
 
     fun iniciar(context: Context) {
         if (::auth.isInitialized) return
-        if (FirebaseApp.getApps(context).isNotEmpty()) {
+        if (!FORCAR_MODO_TESTE && FirebaseApp.getApps(context).isNotEmpty()) {
             // Antes de qualquer acesso ao Auth/Firestore, para todas as chamadas levarem o token
             instalarAppCheck()
             auth = FirebaseAuthRepository()

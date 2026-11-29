@@ -33,6 +33,8 @@ internal object Fs {
     const val AGENDAMENTOS = "agendamentos"
     const val OCUPACOES = "ocupacoes"
     const val AVISOS = "avisos"
+    /** Contas que a dona criou para clientes: nome, celular, e-mail e se ainda falta trocar a senha. */
+    const val CONTAS_CRIADAS_PELA_DONA = "contasCriadasPelaDona"
 
     const val APAGAR_EM = "apagarEm"
     const val HORARIOS = "horarios"

@@ -2,9 +2,11 @@ package br.com.skala.app.data
 
 import android.app.Activity
 import android.util.Log
+import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
@@ -25,7 +27,8 @@ import kotlin.coroutines.resumeWithException
 /**
  * Contas de verdade com o Firebase Authentication: e-mail e senha, ou celular com código por SMS.
  * O perfil (nome, celular, e-mail) fica em `usuarios/{uid}` no Firestore. A dona é a conta cujo
- * uid está em `config/salao.donaUid`.
+ * uid está em `config/salao.donaUid`. Contas que a dona cria para clientes ficam marcadas em
+ * `contasCriadasPelaDona/{uid}` (é dali que sai a obrigação de trocar a senha no primeiro acesso).
  */
 class FirebaseAuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
@@ -38,6 +41,20 @@ class FirebaseAuthRepository(
 
     private fun perfilRef(uid: String) = db.collection(Fs.USUARIOS).document(uid)
 
+    private fun contaCriadaRef(uid: String) = db.collection(Fs.CONTAS_CRIADAS_PELA_DONA).document(uid)
+
+    /**
+     * Segunda instância do Firebase, só para a dona criar contas de clientes: criar uma conta pelo
+     * Auth principal trocaria o login da dona pelo da cliente nova.
+     */
+    private val authParaCriarContas: FirebaseAuth by lazy {
+        val principal = FirebaseApp.getInstance()
+        val contexto = principal.applicationContext
+        val app = FirebaseApp.getApps(contexto).firstOrNull { it.name == APP_CRIAR_CONTAS }
+            ?: FirebaseApp.initializeApp(contexto, principal.options, APP_CRIAR_CONTAS).also { instalarAppCheck(it) }
+        FirebaseAuth.getInstance(app)
+    }
+
     /** Conta só de celular não tem e-mail para confirmar. */
     private fun FirebaseUser.emailConfirmado() = email.isNullOrEmpty() || isEmailVerified
 
@@ -49,6 +66,7 @@ class FirebaseAuthRepository(
     private suspend fun lerPerfil(user: FirebaseUser): Usuario? {
         val doc = perfilRef(user.uid).get().await()
         if (!doc.exists()) return null
+        val contaCriada = runCatching { contaCriadaRef(user.uid).get().await() }.getOrNull()?.takeIf { it.exists() }
         return Usuario(
             nome = doc.getString("nome").orEmpty(),
             email = doc.getString("email").orEmpty(),
@@ -56,6 +74,8 @@ class FirebaseAuthRepository(
             ehDona = ehDona(user.uid),
             uid = user.uid,
             emailConfirmado = user.emailConfirmado(),
+            precisaTrocarSenha = contaCriada?.getBoolean("trocarSenha") == true,
+            criadaPelaDona = contaCriada != null,
         )
     }
 
@@ -77,8 +97,18 @@ class FirebaseAuthRepository(
         val emailNormal = email.trim().lowercase()
         val user = auth.signInWithEmailAndPassword(emailNormal, senha).await().user
             ?: throw AuthErro.CredenciaisInvalidas()
-        // Sem perfil (o cadastro caiu no meio): cria um com o que se sabe
-        lerPerfil(user) ?: salvarPerfil(user.uid, emailNormal.substringBefore('@'), emailNormal, "")
+        lerPerfil(user) ?: run {
+            // Sem perfil: primeiro acesso de uma conta criada pela dona (usa o nome e o celular que
+            // ela informou) ou cadastro que caiu no meio (cria com o que se sabe).
+            val contaCriada = runCatching { contaCriadaRef(user.uid).get().await() }.getOrNull()?.takeIf { it.exists() }
+            salvarPerfil(
+                user.uid,
+                contaCriada?.getString("nome") ?: emailNormal.substringBefore('@'),
+                emailNormal,
+                contaCriada?.getString("celular").orEmpty(),
+            )
+            lerPerfil(user) ?: throw IllegalStateException("Perfil não encontrado depois de salvo")
+        }
     }
 
     override suspend fun cadastrar(dados: DadosCadastro): Result<Usuario> = tentar {
@@ -187,6 +217,45 @@ class FirebaseAuthRepository(
         user.emailConfirmado()
     }.getOrDefault(false)
 
+    override suspend fun criarContaParaCliente(nome: String, email: String, celular: String): Result<Unit> = tentar {
+        val emailNormal = email.trim().lowercase()
+        val nova = authParaCriarContas.createUserWithEmailAndPassword(emailNormal, SENHA_INICIAL_CLIENTE).await().user
+            ?: throw IllegalStateException("Conta criada sem usuário")
+        try {
+            // Gravado com o login da dona: marca que a cliente tem de trocar a senha no primeiro acesso.
+            contaCriadaRef(nova.uid).set(
+                mapOf(
+                    "nome" to nome.trim().take(100),
+                    "celular" to celular,
+                    "email" to emailNormal,
+                    "trocarSenha" to true,
+                    "criadoEm" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+        } catch (e: Exception) {
+            // Sem a marcação, a conta entraria com a senha inicial sem ser obrigada a trocá-la: desfaz.
+            runCatching { nova.delete().await() }.onFailure { Log.w(TAG, "Não foi possível desfazer a conta criada", it) }
+            throw e
+        } finally {
+            authParaCriarContas.signOut()
+        }
+        Unit
+    }
+
+    override suspend fun trocarSenhaInicial(novaSenha: String): Result<Usuario> = tentar {
+        val user = auth.currentUser ?: throw AuthErro.CredenciaisInvalidas()
+        val email = user.email ?: throw AuthErro.CredenciaisInvalidas()
+        // O Firebase só troca a senha de quem entrou há pouco: confirma o login com a senha inicial
+        // (necessário se a cliente fechou o app e voltou depois, com a sessão salva).
+        runCatching { user.reauthenticate(EmailAuthProvider.getCredential(email, SENHA_INICIAL_CLIENTE)).await() }
+        user.updatePassword(novaSenha).await()
+        contaCriadaRef(user.uid).update("trocarSenha", false).await()
+        if (!user.isEmailVerified) {
+            user.sendEmailVerification().addOnFailureListener { Log.w(TAG, "Não foi possível enviar a confirmação de e-mail", it) }
+        }
+        lerPerfil(user) ?: throw IllegalStateException("Perfil não encontrado")
+    }
+
     override fun sair() {
         auth.signOut()
         verificacaoId = null
@@ -217,5 +286,6 @@ class FirebaseAuthRepository(
 
     private companion object {
         const val TAG = "FirebaseAuth"
+        const val APP_CRIAR_CONTAS = "criarContasDeClientes"
     }
 }

@@ -64,6 +64,23 @@ service cloud.firestore {
         && (celularDoLogin() == '' || request.resource.data.celular == celularDoLogin());
     }
 
+    // Contas que a dona criou para clientes com a senha inicial padrão (tela Nova cliente, com e-mail).
+    // Enquanto trocarSenha for true, o app obriga a cliente a trocar a senha (e depois a confirmar o
+    // e-mail) antes de usar o app. A cliente só pode marcar que já trocou; nunca voltar para true.
+    match /contasCriadasPelaDona/{uid} {
+      allow read: if logado() && (request.auth.uid == uid || ehDona());
+      allow create: if ehDona()
+        && request.resource.data.keys().hasOnly(['nome', 'celular', 'email', 'trocarSenha', 'criadoEm'])
+        && request.resource.data.trocarSenha == true
+        && textoCurto(request.resource.data.nome, 100)
+        && textoCurto(request.resource.data.celular, 15)
+        && textoCurto(request.resource.data.email, 254);
+      allow update: if logado() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trocarSenha'])
+        && request.resource.data.trocarSenha == false;
+      allow delete: if ehDona();
+    }
+
     // Lista de clientes da dona, uma por celular.
     match /clientes/{celular} {
       function camposCliente() {
@@ -131,8 +148,11 @@ service cloud.firestore {
     match /agendamentos/{id} {
       allow read: if logado() && (ehDona() || ehDaCliente(resource.data));
 
+      // A cliente só marca horário com o e-mail confirmado (ou se entrou pelo celular, confirmado por
+      // SMS). Vale para quem se cadastrou pelo app e para conta criada pela dona; a dona marca para todas.
       allow create: if ehDona() || (
         logado()
+        && (request.auth.token.get('email_verified', false) == true || celularDoLogin() != '')
         && request.resource.data.clienteUid == request.auth.uid
         && request.resource.data.status == 'CONFIRMADO'
         && request.resource.data.reservadoPelaDona == false

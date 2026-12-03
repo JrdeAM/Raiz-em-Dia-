@@ -144,7 +144,7 @@ class AgendamentoViewModel(
                 .onSuccess { novo ->
                     val salao = repositorio.dadosSalao.value
                     if (antigo != null) avisos.cancelado(antigo, salao, avisarCliente = false)
-                    avisos.confirmado(novo, salao, remarcado = antigo != null, motivo = e.motivo.trim(), anterior = antigo)
+                    avisos.confirmado(novo, salao, remarcado = antigo != null, motivo = e.motivo.trim(), anterior = antigo, pelaDona = usuario.ehDona)
                     // A dona só é avisada do que a cliente faz pelo app, não do que ela mesma marca
                     if (!usuario.ehDona) avisarDona(if (antigo != null) TipoAvisoDona.REMARCOU else TipoAvisoDona.MARCOU, novo, antigo)
                     _estado.value = AgendamentoUiState()
@@ -163,7 +163,7 @@ class AgendamentoViewModel(
      */
     fun cancelar(agendamento: Agendamento, pelaCliente: Boolean, motivo: String = "") {
         repositorio.cancelar(agendamento.id)
-        avisos.cancelado(agendamento, repositorio.dadosSalao.value, motivo = motivo)
+        avisos.cancelado(agendamento, repositorio.dadosSalao.value, motivo = motivo, pelaDona = !pelaCliente)
         if (pelaCliente) avisarDona(TipoAvisoDona.DESMARCOU, agendamento)
     }
 

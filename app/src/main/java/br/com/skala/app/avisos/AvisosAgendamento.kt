@@ -24,10 +24,17 @@ interface AvisosAgendamento {
         remarcado: Boolean = false,
         motivo: String = "",
         anterior: Agendamento? = null,
+        pelaDona: Boolean = false,
     )
 
     /** `avisarCliente`: false quando o cancelamento faz parte de uma remarcação. `motivo`: escrito pela dona. */
-    fun cancelado(agendamento: Agendamento, salao: DadosSalao, avisarCliente: Boolean = true, motivo: String = "")
+    fun cancelado(
+        agendamento: Agendamento,
+        salao: DadosSalao,
+        avisarCliente: Boolean = true,
+        motivo: String = "",
+        pelaDona: Boolean = false,
+    )
 
     /** Uma cliente marcou, desmarcou ou remarcou pelo app: avisa a dona. */
     fun avisarDona(aviso: AvisoDona)
@@ -36,17 +43,29 @@ interface AvisosAgendamento {
 /** Versão usada pelo app. Precisa de [iniciar] (feito na MainActivity); antes disso não faz nada. */
 object AvisosDoApp : AvisosAgendamento {
     private var context: Context? = null
+    /** Mensagens que saem sozinhas (os lembretes) e as da própria cliente: simuladas. */
     var whatsApp: EnviadorWhatsApp = WhatsAppSimulado
+
+    /** Mensagens de quando a dona marca, remarca ou cancela pela cliente: abre o WhatsApp de verdade. */
+    var whatsAppDaDona: EnviadorWhatsApp = WhatsAppSimulado
 
     fun iniciar(context: Context) {
         this.context = context.applicationContext
+        whatsAppDaDona = WhatsAppPorIntent(context)
         Lembretes.criarCanal(context)
     }
 
-    override fun confirmado(agendamento: Agendamento, salao: DadosSalao, remarcado: Boolean, motivo: String, anterior: Agendamento?) {
+    override fun confirmado(
+        agendamento: Agendamento,
+        salao: DadosSalao,
+        remarcado: Boolean,
+        motivo: String,
+        anterior: Agendamento?,
+        pelaDona: Boolean,
+    ) {
         val ctx = context ?: return
         if (agendamento.clienteCelular.isNotEmpty()) {
-            whatsApp.enviar(
+            enviadorPara(pelaDona).enviar(
                 celularWhatsApp(agendamento.clienteCelular),
                 MensagensWhatsApp.confirmacao(agendamento, salao, remarcado, motivo, anterior),
             )
@@ -91,13 +110,16 @@ object AvisosDoApp : AvisosAgendamento {
         if (BuildConfig.DEBUG) Log.i("AvisoDona", "[SIMULADO] push para a dona: ${textoAvisoDona(aviso)}")
     }
 
-    override fun cancelado(agendamento: Agendamento, salao: DadosSalao, avisarCliente: Boolean, motivo: String) {
+    override fun cancelado(agendamento: Agendamento, salao: DadosSalao, avisarCliente: Boolean, motivo: String, pelaDona: Boolean) {
         val ctx = context ?: return
         Lembretes.cancelar(ctx, agendamento.id)
         if (avisarCliente && agendamento.clienteCelular.isNotEmpty()) {
-            whatsApp.enviar(celularWhatsApp(agendamento.clienteCelular), MensagensWhatsApp.cancelamento(agendamento, salao, motivo))
+            enviadorPara(pelaDona).enviar(celularWhatsApp(agendamento.clienteCelular), MensagensWhatsApp.cancelamento(agendamento, salao, motivo))
         }
     }
+
+    /** A dona manda do celular dela; o que a cliente faz sozinha não abre o WhatsApp (seria para ela mesma). */
+    private fun enviadorPara(pelaDona: Boolean): EnviadorWhatsApp = if (pelaDona) whatsAppDaDona else whatsApp
 }
 
 /** "Maria Clara marcou Escova para sex, 20/11 às 09:00" */

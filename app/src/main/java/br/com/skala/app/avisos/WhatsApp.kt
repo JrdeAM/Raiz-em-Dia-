@@ -1,5 +1,9 @@
 package br.com.skala.app.avisos
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import br.com.skala.app.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +49,51 @@ object WhatsAppSimulado : EnviadorWhatsApp {
 
     /** Tira da fila a mensagem que acabou de ser vista. */
     fun dispensar() = _mensagens.update { it.drop(1) }
+}
+
+/**
+ * Envio de verdade, usado quando é a dona que marca, remarca ou cancela pela cliente: abre o WhatsApp
+ * do celular já na conversa da cliente, com a mensagem escrita. A dona só confere e toca em enviar.
+ *
+ * Ordem de tentativa:
+ *  1. ACTION_SEND direto no WhatsApp (ou no WhatsApp Business), com o número da cliente no extra
+ *     "jid". O "jid" não é documentado pelo WhatsApp: se ele for ignorado, o WhatsApp abre a lista de
+ *     conversas com a mensagem pronta e a dona escolhe a cliente.
+ *  2. Sem WhatsApp instalado (ex.: emulador): o link wa.me, que abre no navegador.
+ *  3. Se nada abrir: [WhatsAppSimulado], que mostra a mensagem na tela.
+ *
+ * O Android não deixa abrir outro app em segundo plano, por isso os lembretes agendados continuam no
+ * [WhatsAppSimulado] (ver [AvisosDoApp.whatsApp]).
+ */
+class WhatsAppPorIntent(context: Context) : EnviadorWhatsApp {
+    private val context = context.applicationContext
+
+    override fun enviar(celular: String, mensagem: String) {
+        for (pacote in PACOTES_WHATSAPP) {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, mensagem)
+                putExtra("jid", "$celular@s.whatsapp.net")
+                setPackage(pacote)
+            }
+            if (abrir(intent)) return
+        }
+        val link = Uri.parse("https://wa.me/$celular?text=${Uri.encode(mensagem)}")
+        if (abrir(Intent(Intent.ACTION_VIEW, link))) return
+        WhatsAppSimulado.enviar(celular, mensagem)
+    }
+
+    /** true se algum app abriu o intent. Fora de uma Activity, precisa de FLAG_ACTIVITY_NEW_TASK. */
+    private fun abrir(intent: Intent): Boolean = try {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
+    }
+
+    private companion object {
+        val PACOTES_WHATSAPP = listOf("com.whatsapp", "com.whatsapp.w4b")
+    }
 }
 
 /** Celular brasileiro (só dígitos) no formato que o WhatsApp usa: com 55 na frente. */
